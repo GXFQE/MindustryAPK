@@ -45,12 +45,15 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
-
       - name: Ensure SDK platform
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null 2>&1 || \
-          sdkmanager "platforms;android-36" > /dev/null
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-<unset>} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-<unset>}"
+          sdkm=$(command -v sdkmanager || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name sdkmanager -type f | head -n1)
+          echo "sdkmanager=$sdkm"
+          yes | "$sdkm" --licenses > /dev/null 2>&1 || true
+          "$sdkm" --install "platforms;android-36" "build-tools;36.0.0" > /dev/null 2>&1 || true
+          ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms"
 
       - name: Decode keystore
         env:
