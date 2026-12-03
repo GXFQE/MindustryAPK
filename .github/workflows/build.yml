@@ -146,7 +146,7 @@ jobs:
           # apksigner 的证书信息可能走 stderr；不要接 head（pipefail + SIGPIPE 会让整步失败）
           certs=$("$signer" verify --print-certs "$apk" 2>&1 || true)
           echo "$certs" | head -n 8
-          got=$(echo "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1 | tr -d ':' | tr 'a-f' 'A-F')
+          got=$(echo "$certs" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr -d ':' | tr 'a-f' 'A-F')
           want=$(echo "${EXPECT_SHA256:-}" | tr -d ':' | tr 'a-f' 'A-F')
           echo "cert sha256 (normalized): $got"
           if [ -z "$got" ]; then
