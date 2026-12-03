@@ -1,4 +1,4 @@
-﻿name: Build Mindustry APK
+name: Build Mindustry APK
 
 # 手动触发：填 Anuken/Mindustry 的 release tag（如 v160.8），从该 tag 的源码编 release APK。
 # 只编 tag，不跟 nightly / BE / 分支。
