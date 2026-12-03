@@ -74,6 +74,7 @@ jobs:
 
       - name: Build release APK
         env:
+          TAG: ${{ inputs.tag }}
           STORE_PASS: ${{ secrets.APK_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
@@ -96,6 +97,10 @@ jobs:
               p.repositories { mirrors.each { u -> maven { url = u } } }
           }
           EOF
+          # buildversion 必须能被游戏解析成整数序列（"160.8" ⇒ build=160, revision=8）；
+          # 带 "v" 前缀会让 Version.build 变成 -1、主菜单显示 "custom build"，联机判版本也会当非同版。
+          TAG_NUM="${TAG#v}"
+          echo "buildversion=$TAG_NUM"
           for attempt in 1 2 3; do
             echo "=== gradle attempt $attempt ==="
             # AGP 8.2.2 的已知坑：android 模块没有任何 java resources 时 mergeReleaseJavaResource
@@ -105,7 +110,7 @@ jobs:
             printf 'mdt-ci-marker\n' > android/src/main/resources/mdt-ci-marker.txt
             if gradle android:copyAndroidNatives android:assembleRelease --no-daemon --no-build-cache --stacktrace \
                 -I "$RUNNER_TEMP/ci-init.gradle" \
-                -Pbuildversion="${{ inputs.tag }}" \
+                -Pbuildversion="$TAG_NUM" \
                 -PRELEASE_STORE_FILE="$RUNNER_TEMP/apk.jks" \
                 -PRELEASE_STORE_PASSWORD="$STORE_PASS" \
                 -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
