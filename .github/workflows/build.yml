@@ -143,11 +143,18 @@ jobs:
             signer=$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)
           fi
           echo "apksigner: $signer"
-          "$signer" verify --print-certs "$apk" | head -n 5
-          got=$("$signer" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          echo "cert sha256: $got"
-          if [ -n "${EXPECT_SHA256:-}" ] && [ "$got" != "$EXPECT_SHA256" ]; then
-            echo "证书指纹与预期不符：期望 $EXPECT_SHA256" >&2
+          # apksigner 的证书信息可能走 stderr；不要接 head（pipefail + SIGPIPE 会让整步失败）
+          certs=$("$signer" verify --print-certs "$apk" 2>&1 || true)
+          echo "$certs" | head -n 8
+          got=$(echo "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1 | tr -d ':' | tr 'a-f' 'A-F')
+          want=$(echo "${EXPECT_SHA256:-}" | tr -d ':' | tr 'a-f' 'A-F')
+          echo "cert sha256 (normalized): $got"
+          if [ -z "$got" ]; then
+            echo "没读出证书指纹，签名可能没生效" >&2
+            exit 1
+          fi
+          if [ -n "$want" ] && [ "$got" != "$want" ]; then
+            echo "证书指纹与预期不符：期望 $want" >&2
             exit 1
           fi
 
