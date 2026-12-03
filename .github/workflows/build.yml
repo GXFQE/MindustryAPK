@@ -1,4 +1,4 @@
-name: Build Mindustry APK
+﻿name: Build Mindustry APK
 
 # 手动触发：填 Anuken/Mindustry 的 release tag（如 v160.8），从该 tag 的源码编 release APK。
 # 只编 tag，不跟 nightly / BE / 分支。
@@ -133,10 +133,23 @@ jobs:
 
       - name: Verify signature
         env:
-          KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
+          # 自编证书的 SHA-256（大写字冒号形式），与 keys/mindustry-apk.jks 一致
+          EXPECT_SHA256: ${{ vars.APK_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          apksigner verify --print-certs "${{ steps.pack.outputs.name }}" | head -n 5
+          apk="${{ steps.pack.outputs.name }}"
+          signer=$(command -v apksigner || true)
+          if [ -z "$signer" ]; then
+            signer=$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)
+          fi
+          echo "apksigner: $signer"
+          "$signer" verify --print-certs "$apk" | head -n 5
+          got=$("$signer" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          echo "cert sha256: $got"
+          if [ -n "${EXPECT_SHA256:-}" ] && [ "$got" != "$EXPECT_SHA256" ]; then
+            echo "证书指纹与预期不符：期望 $EXPECT_SHA256" >&2
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -156,7 +169,7 @@ jobs:
           SRC: ${{ steps.src.outputs.sha }}
         run: |
           set -euo pipefail
-          body=$(printf '源码：Anuken/Mindustry @ %s（tag `%s`）\n\n- 包名 `io.anuke.mindustry`，自编签名（不是官方证书）\n- 大小 %s B，sha256 `%s`\n- 构建：GitHub Actions，JDK 21，Gradle wrapper，assembleRelease\n' "$SRC" "$TAG" "$SIZE" "$SHA")
+          body=$(printf '源码：Anuken/Mindustry @ %s（tag `%s`）\n\n- 包名 `io.anuke.mindustry`，自编签名（不是官方证书）\n- 大小 %s B，sha256 `%s`\n- 构建：GitHub Actions，JDK 17 + Gradle 8.6，assembleRelease\n' "$SRC" "$TAG" "$SIZE" "$SHA")
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$NAME" "$NAME.sha256" --clobber
           else
