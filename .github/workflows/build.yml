@@ -98,7 +98,12 @@ jobs:
           EOF
           for attempt in 1 2 3; do
             echo "=== gradle attempt $attempt ==="
-            if gradle android:assembleRelease --no-daemon --stacktrace \
+            # AGP 8.2.2 的已知坑：android 模块没有任何 java resources 时 mergeReleaseJavaResource
+            # 不产出 base.jar，而 R8 仍去读它 ⇒ minifyReleaseWithR8 报 NoSuchFileException。
+            # 塞一个占位资源让那个 jar 真的生成。
+            mkdir -p android/src/main/resources
+            printf 'mdt-ci-marker\n' > android/src/main/resources/mdt-ci-marker.txt
+            if gradle android:copyAndroidNatives android:assembleRelease --no-daemon --no-build-cache --stacktrace \
                 -I "$RUNNER_TEMP/ci-init.gradle" \
                 -Pbuildversion="${{ inputs.tag }}" \
                 -PRELEASE_STORE_FILE="$RUNNER_TEMP/apk.jks" \
