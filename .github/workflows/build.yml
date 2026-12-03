@@ -176,11 +176,14 @@ jobs:
           SRC: ${{ steps.src.outputs.sha }}
         run: |
           set -euo pipefail
+          # 注意：checkout 的是 Anuken/Mindustry，gh 会按那个 remote 解析仓库
+          # ⇒ 每条 gh release 都必须显式 -R，否则会往上游仓库发（403）。
+          REPO="${{ github.repository }}"
           body=$(printf '源码：Anuken/Mindustry @ %s（tag `%s`）\n\n- 包名 `io.anuke.mindustry`，自编签名（不是官方证书）\n- 大小 %s B，sha256 `%s`\n- 构建：GitHub Actions，JDK 17 + Gradle 8.6，assembleRelease\n' "$SRC" "$TAG" "$SIZE" "$SHA")
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" "$NAME" "$NAME.sha256" --clobber
+          if gh release view "$TAG" -R "$REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$NAME" "$NAME.sha256" -R "$REPO" --clobber
           else
-            gh release create "$TAG" "$NAME" "$NAME.sha256" \
+            gh release create "$TAG" -R "$REPO" "$NAME" "$NAME.sha256" \
               --title "Mindustry $TAG (self-built APK)" \
               --notes "$body" --latest=false
           fi
