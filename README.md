@@ -8,15 +8,27 @@
 
 ## 用法
 
+**自动**：每 6 小时检查一次上游 release（cron `17 */6 * * *`），发现比本仓库已有最新版本更新、
+且还没有 APK 的 tag，就自动编、自动发 release。不用手动操作。
+
+**手动**（补编旧版本 / 强制重编）：
+
 ```bash
-# 编某个 tag（如 v160.8）
+# 留空 tag = 让脚本自己找上游新版本（等同定时任务那一次）
+gh workflow run build.yml -R GXFQE/MindustryAPK
+
+# 指定 tag
 gh workflow run build.yml -R GXFQE/MindustryAPK -f tag=v160.8
+
+# 只出 artifact、不发 release
+gh workflow run build.yml -R GXFQE/MindustryAPK -f tag=v160.8 -f create_release=false
+
 gh run list -R GXFQE/MindustryAPK --limit 3
 gh run watch -R GXFQE/MindustryAPK
 ```
 
-产物：release `v160.8` 下的 `Mindustry-v160.8-Android.apk` + 同名 `.sha256`；
-同时上传成 Actions artifact（60 天）。
+产物：release `<tag>` 下的 `Mindustry-<tag>-Android.apk` + 同名 `.sha256`；
+同时上传成 Actions artifact（60 天）。APK 丢了但 release 还在时，下一轮会自动重编补上。
 
 ## 签名
 

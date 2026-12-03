@@ -1,14 +1,20 @@
 name: Build Mindustry APK
 
-# 手动触发：填 Anuken/Mindustry 的 release tag（如 v160.8），从该 tag 的源码编 release APK。
-# 只编 tag，不跟 nightly / BE / 分支。
+# 自动：上游 Anuken/Mindustry 每发一个 release，就拉对应 tag 编 release APK 并发到本仓库。
+# 定时检查（默认每 6 小时）+ 手动触发（填 tag 可指定或补编旧版本）。
+# 只编 release tag，不跟 nightly / BE / 分支。
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Anuken/Mindustry 的 tag，例如 v160.8"
-        required: true
+        description: "指定 Anuken/Mindustry 的 tag（例如 v160.8）；留空 = 自动找上游新版本"
+        required: false
+        type: string
+      max:
+        description: "本次最多编几个（自动模式生效）"
+        required: false
+        default: "1"
         type: string
       create_release:
         description: "编完发到本仓库 release（tag 同名）"
@@ -16,24 +22,118 @@ on:
         default: "true"
         type: choice
         options: ["true", "false"]
+  schedule:
+    - cron: "17 */6 * * *"
 
 permissions:
   contents: write
 
-concurrency:
-  group: build-${{ inputs.tag }}
-  cancel-in-progress: false
-
 jobs:
+  # 决定这次要编哪些 tag：手动指定就用它；否则找"比我们已有最新版本更新、且还没有 APK 的"上游 release。
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: plan-mindustry-apk
+      cancel-in-progress: false
+    outputs:
+      tags: ${{ steps.pick.outputs.tags }}
+      publish: ${{ steps.pick.outputs.publish }}
+      reason: ${{ steps.pick.outputs.reason }}
+    steps:
+      - name: Pick tags to build
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ inputs.tag }}
+          MAX: ${{ inputs.max }}
+          CREATE_RELEASE: ${{ inputs.create_release }}
+        run: |
+          set -euo pipefail
+          REPO="${{ github.repository }}"
+          want="$(printf '%s' "${WANT:-}" | tr -d '[:space:]')"
+
+          if [ -n "$want" ]; then
+            tags="[\"$want\"]"
+            publish="${CREATE_RELEASE:-true}"
+            reason="手动指定 $want"
+          else
+            publish="true"
+            # 上游 release tag（只要 vN / vN.N 形态），按版本号排序
+            upstream=$(gh api "repos/Anuken/Mindustry/releases" --paginate \
+              --jq '.[].tag_name' | grep -E '^v[0-9]+(\.[0-9]+)*$' | sort -Vu | tail -n 40)
+            if [ -z "$upstream" ]; then
+              echo "没读到上游 release 列表" >&2
+              exit 1
+            fi
+
+            # 我们已有的 release tag，以及其中"asset 真的在"的那些
+            our_tags=$(gh release list -R "$REPO" --limit 100 --json tagName --jq '.[].tagName' \
+              | grep -E '^v[0-9]+(\.[0-9]+)*$' || true)
+            built=""
+            for t in $our_tags; do
+              if gh release view "$t" -R "$REPO" --json assets --jq '.assets[].name' 2>/dev/null \
+                  | grep -q '^Mindustry-.*-Android\.apk$'; then
+                built="$built$t"$'\n'
+              fi
+            done
+            newest_ours=$(printf '%s' "$built" | grep -E '^v' | sort -V | tail -n1 || true)
+            # asset 丢过的话，用"有 release 没 APK"的最新 tag 当基线，避免把历史全编一遍
+            if [ -z "$newest_ours" ]; then
+              newest_ours=$(printf '%s\n' "$our_tags" | sort -V | tail -n1 || true)
+            fi
+            echo "ours newest: ${newest_ours:-<none>}"
+
+            # 只补"比我们最新的那个还新"的版本
+            if [ -z "$newest_ours" ]; then
+              newer=$(printf '%s\n' "$upstream")
+            else
+              newer=$(printf '%s\n' "$upstream" | sort -V \
+                | awk -v m="$newest_ours" 'BEGIN{seen=0} { if (seen) print; else if ($0==m) seen=1 }')
+              # 最新那个版本的 APK 丢了 ⇒ 重编一次
+              if ! printf '%s' "$built" | grep -qx "$newest_ours"; then
+                newer="$newest_ours"$'\n'"$newer"
+              fi
+            fi
+
+            limit="${MAX:-1}"
+            selected=$(printf '%s\n' "$newer" | grep -E '^v[0-9]' | sort -Vr | head -n "$limit" || true)
+            tags=$(printf '%s\n' "$selected" | jq -R -s -c 'split("\n") | map(select(length > 0))')
+            if [ "$tags" = "[]" ]; then
+              reason="上游没有比 $newest_ours 更新的 release"
+            else
+              reason="上游新版本：$(printf '%s' "$selected" | paste -sd, -)"
+            fi
+          fi
+
+          echo "tags=$tags"
+          echo "publish=$publish"
+          echo "reason=$reason"
+          {
+            echo "tags=$tags"
+            echo "publish=$publish"
+            echo "reason=$reason"
+          } >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
+    if: needs.plan.outputs.tags != '[]' && needs.plan.outputs.tags != ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        tag: ${{ fromJSON(needs.plan.outputs.tags) }}
+    concurrency:
+      group: build-${{ matrix.tag }}
+      cancel-in-progress: false
     steps:
-      - name: Checkout Mindustry @ ${{ inputs.tag }}
+      - name: Checkout Mindustry @ ${{ matrix.tag }}
         uses: actions/checkout@v4
         with:
           repository: Anuken/Mindustry
-          ref: ${{ inputs.tag }}
+          ref: ${{ matrix.tag }}
           fetch-depth: 1
 
       - name: Record source commit
@@ -74,7 +174,7 @@ jobs:
 
       - name: Build release APK
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ matrix.tag }}
           STORE_PASS: ${{ secrets.APK_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
@@ -128,7 +228,7 @@ jobs:
           set -euo pipefail
           apk=$(find android/build/outputs/apk/release -name '*.apk' | head -n1)
           echo "found: $apk"
-          out="Mindustry-${{ inputs.tag }}-Android.apk"
+          out="Mindustry-${{ matrix.tag }}-Android.apk"
           cp "$apk" "$out"
           sha256sum "$out" > "$out.sha256"
           ls -l "$out"*
@@ -171,10 +271,10 @@ jobs:
             ${{ steps.pack.outputs.name }}.sha256
 
       - name: Publish release
-        if: inputs.create_release == 'true'
+        if: needs.plan.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ matrix.tag }}
           NAME: ${{ steps.pack.outputs.name }}
           SIZE: ${{ steps.pack.outputs.size }}
           SHA: ${{ steps.pack.outputs.sha }}
@@ -184,7 +284,7 @@ jobs:
           # 注意：checkout 的是 Anuken/Mindustry，gh 会按那个 remote 解析仓库
           # ⇒ 每条 gh release 都必须显式 -R，否则会往上游仓库发（403）。
           REPO="${{ github.repository }}"
-          body=$(printf '源码：Anuken/Mindustry @ %s（tag `%s`）\n\n- 包名 `io.anuke.mindustry`，自编签名（不是官方证书）\n- 大小 %s B，sha256 `%s`\n- 构建：GitHub Actions，JDK 17 + Gradle 8.6，assembleRelease\n' "$SRC" "$TAG" "$SIZE" "$SHA")
+          body=$(printf '源码：Anuken/Mindustry @ %s（tag `%s`）\n\n- 包名 `io.anuke.mindustry`，自编签名（不是官方证书）\n- 大小 %s B，sha256 `%s`\n- 构建：GitHub Actions（自动），JDK 17 + Gradle 8.6，assembleRelease\n' "$SRC" "$TAG" "$SIZE" "$SHA")
           if gh release view "$TAG" -R "$REPO" > /dev/null 2>&1; then
             gh release upload "$TAG" "$NAME" "$NAME.sha256" -R "$REPO" --clobber
           else
