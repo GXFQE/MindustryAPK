@@ -78,13 +78,24 @@ jobs:
           KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
         run: |
-          set -euo pipefail
-          gradle android:assembleRelease --no-daemon \
-            -Pbuildversion="${{ inputs.tag }}" \
-            -PRELEASE_STORE_FILE="$RUNNER_TEMP/apk.jks" \
-            -PRELEASE_STORE_PASSWORD="$STORE_PASS" \
-            -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
-            -PRELEASE_KEY_PASSWORD="$KEY_PASS"
+          set -uo pipefail
+          # Maven Central 对共享 runner 的 IP 会 429；ci-init.gradle 里配了镜像，
+          # 这里再加一层"整条命令重试"。
+          for attempt in 1 2 3; do
+            echo "=== gradle attempt $attempt ==="
+            if gradle android:assembleRelease --no-daemon --stacktrace \
+                -I ci-init.gradle \
+                -Pbuildversion="${{ inputs.tag }}" \
+                -PRELEASE_STORE_FILE="$RUNNER_TEMP/apk.jks" \
+                -PRELEASE_STORE_PASSWORD="$STORE_PASS" \
+                -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
+                -PRELEASE_KEY_PASSWORD="$KEY_PASS"; then
+              exit 0
+            fi
+            echo "attempt $attempt failed; sleeping before retry"
+            sleep 45
+          done
+          exit 1
 
       - name: Collect artifact
         id: pack
