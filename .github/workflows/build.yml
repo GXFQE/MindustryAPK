@@ -79,12 +79,27 @@ jobs:
           KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
         run: |
           set -uo pipefail
-          # Maven Central 对共享 runner 的 IP 会 429；ci-init.gradle 里配了镜像，
-          # 这里再加一层"整条命令重试"。
+          # Maven Central 对共享 runner 的 IP 会 429 ⇒ 让仓库先走镜像，再整条命令重试。
+          # （checkout 把工作区换成了 Mindustry 源码，所以脚本不能从本仓库取，只能现写。）
+          cat > "$RUNNER_TEMP/ci-init.gradle" <<'EOF'
+          def mirrors = [
+              'https://maven-central.storage-download.googleapis.com/maven2',
+              'https://maven.aliyun.com/repository/public',
+              'https://maven.aliyun.com/repository/google',
+              'https://maven.aliyun.com/repository/gradle-plugin'
+          ]
+          settingsEvaluated { s ->
+              s.pluginManagement.repositories { mirrors.each { u -> maven { url = u } } }
+          }
+          allprojects { p ->
+              p.buildscript.repositories { mirrors.each { u -> maven { url = u } } }
+              p.repositories { mirrors.each { u -> maven { url = u } } }
+          }
+          EOF
           for attempt in 1 2 3; do
             echo "=== gradle attempt $attempt ==="
             if gradle android:assembleRelease --no-daemon --stacktrace \
-                -I ci-init.gradle \
+                -I "$RUNNER_TEMP/ci-init.gradle" \
                 -Pbuildversion="${{ inputs.tag }}" \
                 -PRELEASE_STORE_FILE="$RUNNER_TEMP/apk.jks" \
                 -PRELEASE_STORE_PASSWORD="$STORE_PASS" \
