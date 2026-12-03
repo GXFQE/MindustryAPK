@@ -1,0 +1,6 @@
+*.jks
+*.keystore
+keystore-secret.txt
+*.apk
+*.apk.sha256
+build/
