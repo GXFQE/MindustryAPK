@@ -1,6 +1,8 @@
 # MindustryAPK
 
-从 [Anuken/Mindustry](https://github.com/Anuken/Mindustry) 的 **release tag** 自己编 Android APK。
+从 [Anuken/Mindustry](https://github.com/Anuken/Mindustry) 的 **release tag** 自己编 Android APK，
+给 [Mindustry 管理器](https://github.com/GXFQE/mindustry-launcher-android) 用 —— 那个启动器把游戏 APK 当插件加载，
+所以需要一份能直接导入的稳定版安卓包。
 
 为什么要有这个仓库：官方稳定版 release **不发 APK**（只有 `assets.jar` / `dependencies.jar` / `Mindustry.jar` /
 `server-release.jar`），唯一现成的官方安卓包是 `Anuken/MindustryBuilds` 的每夜 BE —— 它检出的是 `v9` 分支、
@@ -11,8 +13,9 @@
 到 [Releases](../../releases) 里挑想要的版本，下 `Mindustry-<版本>-Android.apk`，同名 `.sha256` 可校验。
 
 这个包**不能直接装进系统**：签名跟官方包不同，覆盖不了系统里已有的官方版本。
-正确的用法是把它当导入包交给启动器（Mindustry 管理器）：主界面「添加游戏」→「导入 APK」，
-之后在启动器里选槽启动。存档、模组都留在启动器的槽里，跟系统安装的版本互不影响。
+正确的用法是把它当导入包交给 [Mindustry 管理器](https://github.com/GXFQE/mindustry-launcher-android)：
+主界面「添加游戏」→「导入 APK」，之后在启动器里选槽启动。存档、模组都留在启动器的槽里，
+跟系统安装的版本互不影响。
 
 上游发新版后这里会自动跟进（定时构建），不需要谁手动打包、手动上传。
 
