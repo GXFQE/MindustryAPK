@@ -1,0 +1,46 @@
+name: Keep alive
+
+# GitHub 的规则：**公开仓库 60 天没有任何活动，scheduled workflow 会被自动停用**
+# （state 变成 disabled_inactivity，界面上给你发一封信，但 cron 从此不再触发）。
+# 这个仓库平时只有"上游发新版"才会动，而上游可能几个月不发 ⇒ 用一个每月的心跳提交保活。
+# 心跳本身也是一次仓库活动，所以只要它跑成一次，计时就重置。
+
+on:
+  schedule:
+    - cron: "41 3 1 * *"   # 每月 1 号 03:41 UTC（本地 11:41）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Commit heartbeat
+        run: |
+          set -euo pipefail
+          printf 'last heartbeat: %s\n' "$(date -u +%FT%TZ)" > .keepalive
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .keepalive
+          if git diff --cached --quiet; then
+            echo "心跳文件没变化，跳过提交"
+            exit 0
+          fi
+          # [skip ci]：这条只管保活，不需要再触发别的 workflow
+          git commit -m "keepalive: $(date -u +%F) [skip ci]"
+          git push
+
+      - name: Report workflow states
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          echo "本仓库 workflow 状态（有任何一条不是 active 就要人工处理）："
+          gh api "repos/$REPO/actions/workflows" --jq '.workflows[] | "\(.path)  \(.state)"'

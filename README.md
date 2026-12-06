@@ -30,6 +30,17 @@ gh run watch -R GXFQE/MindustryAPK
 产物：release `<tag>` 下的 `Mindustry-<tag>-Android.apk` + 同名 `.sha256`；
 同时上传成 Actions artifact（60 天）。APK 丢了但 release 还在时，下一轮会自动重编补上。
 
+## 保活
+
+GitHub 有一条容易踩的规则：**公开仓库 60 天没有任何活动，scheduled workflow 会被自动停用**
+（workflow 状态变成 `disabled_inactivity`，cron 从此不再触发，只会给你发一封信）。
+这个仓库平时只有上游发新版才动，上游可能几个月不发 ⇒ `keepalive.yml` 每月 1 号提交一次 `.keepalive`
+（内容是一行时间戳，提交信息带 `[skip ci]`），提交本身就重置 60 天计时。
+
+要确认没被停：`gh api repos/GXFQE/MindustryAPK/actions/workflows --jq '.workflows[].state'`，
+两条都应是 `active`；若出现 `disabled_inactivity`，`gh workflow enable build.yml -R GXFQE/MindustryAPK` 手动恢复。
+
+
 ## 签名
 
 - 用本仓库 Secrets 里的自制证书（alias `mdtapk`），**不是官方证书**。
