@@ -23,7 +23,9 @@ on:
         type: choice
         options: ["true", "false"]
   schedule:
-    - cron: "17 */6 * * *"
+    # GitHub 的定时任务会被合并或直接丢掉：实测"每 6 小时"两天只跑成 4 次（间隔 11~13 小时）。
+    # 改成每小时问一次来补偿 —— 跑空只要 ~10 秒，plan 判没新版本就不编任何东西。
+    - cron: "23 * * * *"
 
 permissions:
   contents: write
