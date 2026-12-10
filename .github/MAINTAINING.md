@@ -2,6 +2,14 @@
 
 这是给维护者看的：定时任务、保活、签名密钥、排错记录。面向使用者的说明在根目录 `README.md`。
 
+## 发布标记
+
+- 每个 release 都与官方口径一致：**正式 release**（`prerelease=false`、`draft=false`），不用 prerelease 通道
+  （上游 Anuken/Mindustry 最近 8 个 release 也全是 `prerelease=false`）。
+- **Latest 徽章只给版本号最大的那个**：`build.yml` 在 create 前按 `sort -V` 比一遍，
+  编的正是最新版才传 `--latest`，补编旧版本传 `--latest=false`（否则补一个 v160.6 会把徽章从 v160.8 抢走）。
+- 标题刻意与官方不同：官方是 `Build 160.8`，本仓库是 `Mindustry v160.8 (self-built APK)`，避免被当成官方包。
+
 ## 定时任务与保活
 
 - `build.yml` 每 4 小时看一眼上游 release（`cron: 23 */4 * * *`）：找出"比本仓库已有最新版本更新、且还没有 APK"的 tag，
