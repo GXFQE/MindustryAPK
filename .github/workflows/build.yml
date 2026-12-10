@@ -287,7 +287,14 @@ jobs:
           if gh release view "$TAG" -R "$REPO" > /dev/null 2>&1; then
             gh release upload "$TAG" "$NAME" -R "$REPO" --clobber
           else
+            # Latest 徽章跟着"版本号最大的那个"走：补编旧版本时不许抢走徽章，
+            # 编的是最新版时才标 Latest（与官方仓库一致：最新稳定版带 Latest）。
+            newest=$( { gh api "repos/$REPO/releases?per_page=100" --jq '.[].tag_name'; echo "$TAG"; } \
+              | grep -E '^v[0-9]' | sort -V | tail -n1 )
+            latest="--latest=false"
+            if [ "$newest" = "$TAG" ]; then latest="--latest"; fi
+            echo "latest flag: $latest (newest=$newest, tag=$TAG)"
             gh release create "$TAG" -R "$REPO" "$NAME" \
               --title "Mindustry $TAG (self-built APK)" \
-              --notes "$body" --latest=false
+              --notes "$body" $latest
           fi
