@@ -25,11 +25,11 @@
 
 ## 校验和
 
-- release 里同时放 `Mindustry-<tag>-Android.apk.sha256`（`sha256sum` 的输出，`<hex>  <文件名>`）。
-- ⚠️ **这不是唯一的校验来源**：GitHub 给每个资产算好 `digest: sha256:…`，REST API 直接返回；
-  实测（2026-12-10）两个包的 `digest` 与本地 `.sha256` 内容逐字节一致。
-  启动器 / 插件从 API 读这个字段（`GitHubRelease.Asset.sha256`，v43 起），**不解析 `.sha256` 文件**。
-  ⇒ 那个文件是给**手工下载**的人用的（发布页不显示 digest），删掉不影响任何自动流程。
+- release 里**只放 APK**（2026-12-10 起不再上传 `.sha256`）。GitHub 给每个资产算好 `digest: sha256:…`，
+  REST API 直接返回（`GitHubRelease.Asset.sha256`，v43 起），启动器 / 插件从那里取，不解析单独的文件。
+- 手工下载的人一样能用：`gh release view <tag> -R GXFQE/MindustryAPK --json assets`
+  或 API `/releases` 里看 `digest`。
+- release 说明里仍写大小与 sha256（构建时本地算的），只当参考。
 
 ## 签名密钥
 

@@ -232,11 +232,10 @@ jobs:
           echo "found: $apk"
           out="Mindustry-${{ matrix.tag }}-Android.apk"
           cp "$apk" "$out"
-          sha256sum "$out" > "$out.sha256"
-          ls -l "$out"*
+          ls -l "$out"
           echo "name=$out" >> "$GITHUB_OUTPUT"
           echo "size=$(stat -c%s "$out")" >> "$GITHUB_OUTPUT"
-          echo "sha=$(cut -d' ' -f1 "$out.sha256")" >> "$GITHUB_OUTPUT"
+          echo "sha=$(sha256sum "$out" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Verify signature
         env:
@@ -268,9 +267,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.pack.outputs.name }}
-          path: |
-            ${{ steps.pack.outputs.name }}
-            ${{ steps.pack.outputs.name }}.sha256
+          path: ${{ steps.pack.outputs.name }}
 
       - name: Publish release
         if: needs.plan.outputs.publish == 'true'
@@ -288,9 +285,9 @@ jobs:
           REPO="${{ github.repository }}"
           body=$(printf '源码：Anuken/Mindustry @ %s（tag `%s`）\n\n- 包名 `io.anuke.mindustry`，自编签名（不是官方证书）\n- 大小 %s B，sha256 `%s`\n- 构建：GitHub Actions（自动），JDK 17 + Gradle 8.6，assembleRelease\n' "$SRC" "$TAG" "$SIZE" "$SHA")
           if gh release view "$TAG" -R "$REPO" > /dev/null 2>&1; then
-            gh release upload "$TAG" "$NAME" "$NAME.sha256" -R "$REPO" --clobber
+            gh release upload "$TAG" "$NAME" -R "$REPO" --clobber
           else
-            gh release create "$TAG" -R "$REPO" "$NAME" "$NAME.sha256" \
+            gh release create "$TAG" -R "$REPO" "$NAME" \
               --title "Mindustry $TAG (self-built APK)" \
               --notes "$body" --latest=false
           fi
